@@ -1,5 +1,6 @@
 export interface LearnerIdentity {
-  key: string; // `${iconId}_${code}`
+  key: string; // Firebase Auth UID
+  name?: string;
   iconId: string;
   code: string;
   daysPracticedThisWeek: number;

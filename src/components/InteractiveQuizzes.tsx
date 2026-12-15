@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/firebase";
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import confetti from "canvas-confetti";
@@ -217,7 +218,7 @@ export const InteractiveQuizzes: React.FC<Props> = ({ identity, language, onUser
     }
     setIsGenerating(true);
     try {
-      const res = await fetch("/api/generate-quiz", {
+      const res = await authFetch("/api/generate-quiz", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -1,7 +1,8 @@
+import { auth } from "./firebase";
 // Centralized 24-Hour Session & Lesson Rotation Engine
 // Manages daily 24h countdown timers and automatic/manual session rotations for new words, sentences, and Telugu lessons.
 
-const SESSION_OFFSET_KEY = "chinnu_session_offset_v1";
+const sessionKey = () => "chinnu_session_offset_v2_" + (auth.currentUser?.uid || "guest");
 
 /**
  * Get the current session day offset (for advancing 24h cycles)
@@ -9,7 +10,7 @@ const SESSION_OFFSET_KEY = "chinnu_session_offset_v1";
 export function getSessionOffset(): number {
   if (typeof window === "undefined") return 0;
   try {
-    const val = localStorage.getItem(SESSION_OFFSET_KEY);
+    const val = localStorage.getItem(sessionKey());
     return val ? parseInt(val, 10) || 0 : 0;
   } catch (e) {
     return 0;
@@ -35,7 +36,7 @@ export function advanceNextSession(): number {
   const nextOffset = currentOffset + 1;
   if (typeof window !== "undefined") {
     try {
-      localStorage.setItem(SESSION_OFFSET_KEY, nextOffset.toString());
+      localStorage.setItem(sessionKey(), nextOffset.toString());
     } catch (e) {}
   }
   return getSessionDayIndex();

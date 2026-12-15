@@ -39,10 +39,10 @@ export const NotebookHeader: React.FC<Props> = ({
             <LearnerIconSvg iconId={identity.iconId} className="w-6 h-6 text-[#C97B72]" />
             <div>
               <div className="text-xs font-bold text-[#233046] leading-none">
-                {language === "en" ? iconDef?.nameEn : iconDef?.nameTe}
+                {identity.name || (language === "en" ? iconDef?.nameEn : iconDef?.nameTe)}
               </div>
               <div className="text-[10px] font-mono text-[#233046]/70 mt-0.5">
-                CODE: •••
+                {language === "en" ? "Private notebook" : "వ్యక్తిగత పుస్తకం"}
               </div>
             </div>
           </div>
@@ -92,22 +92,7 @@ export const NotebookHeader: React.FC<Props> = ({
               <Sparkles className="w-3 h-3 text-[#C97B72] shrink-0" />
               <span>{language === "en" ? "Quizzes" : "క్విజ్ & ఆటలు"}</span>
             </button>
-            <button
-              onClick={() => onChangeTab("postcards")}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all relative flex items-center gap-1 cursor-pointer shrink-0 ${
-                activeTab === "postcards"
-                  ? "bg-[#233046] text-white shadow-sm"
-                  : "text-[#233046] hover:bg-white/60"
-              }`}
-            >
-              <MessageSquareHeart className="w-3 h-3 text-[#C97B72] shrink-0" />
-              <span>{language === "en" ? "Postcards" : "పోస్ట్‌కార్డ్‌లు"}</span>
-              {waitingPostcardsCount > 0 && (
-                <span className="w-4 h-4 rounded-full bg-[#C97B72] text-white text-[10px] flex items-center justify-center font-bold animate-pulse shrink-0">
-                  {waitingPostcardsCount}
-                </span>
-              )}
-            </button>
+
             <button
               onClick={() => onChangeTab("history")}
               className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 ${

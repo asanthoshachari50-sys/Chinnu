@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { motion } from "motion/react";
 import { LearnerIdentity, PracticeLog } from "../types";
-import { getAdminAnalyticsData } from "../lib/firebase";
+import { getAdminAnalyticsData, isAdmin } from "../lib/firebase";
 import { 
   Users, BarChart2, Calendar, Search, RefreshCw, X, Lock, 
   Settings, Download, TrendingUp, CheckCircle2, Activity,
@@ -27,34 +27,13 @@ interface AnalyticsData {
 }
 
 export const AdminAnalyticsPanel: React.FC<Props> = ({ onClose, language }) => {
-  const [passcode, setPasscode] = useState("");
   const [isUnlocked, setIsUnlocked] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [activeTab, setActiveTab] = useState<"days" | "students" | "logs">("days");
   const [studentSearch, setStudentSearch] = useState("");
 
-  // Check if already unlocked in this browser session
-  useEffect(() => {
-    if (sessionStorage.getItem("chinnu_admin_unlocked") === "true") {
-      setIsUnlocked(true);
-      fetchAnalytics();
-    }
-  }, []);
-
-  const handleUnlock = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (passcode === "Maara@321") {
-      setIsUnlocked(true);
-      setErrorMsg("");
-      sessionStorage.setItem("chinnu_admin_unlocked", "true");
-      fetchAnalytics();
-    } else {
-      setErrorMsg(language === "en" ? "Incorrect passcode. Please try again!" : "తప్పు పాస్‌కోడ్. మళ్ళీ ప్రయత్నించండి!");
-      setPasscode("");
-    }
-  };
+  useEffect(()=>{let live=true;isAdmin().then(ok=>{if(live&&ok){setIsUnlocked(true);void fetchAnalytics();}}).catch(()=>{});return()=>{live=false;};},[]);
 
   const fetchAnalytics = async () => {
     setLoading(true);
@@ -70,7 +49,7 @@ export const AdminAnalyticsPanel: React.FC<Props> = ({ onClose, language }) => {
 
   // Student list search filter
   const filteredStudents = data?.usersList.filter(s => 
-    s.code.toLowerCase().includes(studentSearch.toLowerCase()) ||
+    (s.name || "").toLowerCase().includes(studentSearch.toLowerCase()) ||
     s.iconId.toLowerCase().includes(studentSearch.toLowerCase())
   ) || [];
 
@@ -93,75 +72,7 @@ export const AdminAnalyticsPanel: React.FC<Props> = ({ onClose, language }) => {
     document.body.removeChild(link);
   };
 
-  if (!isUnlocked) {
-    return (
-      <div className="fixed inset-0 z-50 bg-[#233046]/70 backdrop-blur-sm flex items-center justify-center p-4">
-        <motion.div 
-          initial={{ scale: 0.95, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          className="bg-[#FAF6EE] border-4 border-[#233046] shadow-[8px_8px_0px_0px_#233046] rounded-3xl p-6 sm:p-8 max-w-md w-full relative"
-        >
-          <button 
-            onClick={onClose}
-            className="absolute top-4 right-4 text-[#233046]/70 hover:text-[#233046]"
-          >
-            <X className="w-6 h-6" />
-          </button>
-
-          <div className="text-center mb-6">
-            <div className="w-16 h-16 bg-[#C97B72]/10 border-2 border-[#C97B72] rounded-2xl flex items-center justify-center mx-auto mb-4 text-[#C97B72]">
-              <Lock className="w-8 h-8" />
-            </div>
-            <h3 className="text-2xl font-black font-kalam text-[#233046]">
-              {language === "en" ? "Teacher Admin Access" : "టీచర్ అడ్మిన్ లాగిన్"}
-            </h3>
-            <p className="text-xs text-[#233046]/70 mt-1.5 font-semibold">
-              {language === "en" 
-                ? "Enter the secure passcode to view day-by-day active user statistics."
-                : "రోజువారీ విద్యార్థుల ప్రగతి నివేదికలను చూడటానికి పాస్‌కోడ్ నమోదు చేయండి."}
-            </p>
-          </div>
-
-          <form onSubmit={handleUnlock} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold uppercase text-[#233046]/80 mb-1.5 tracking-wider">
-                {language === "en" ? "Admin Passcode:" : "అడ్మిన్ పాస్‌కోడ్:"}
-              </label>
-              <input
-                type="password"
-                required
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-4 py-3 border-2 border-[#233046] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C97B72]/50 font-mono text-center text-lg bg-white"
-                autoFocus
-              />
-            </div>
-
-            {errorMsg && (
-              <div className="bg-[#C97B72]/15 border-2 border-[#C97B72] text-[#233046] px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-[#C97B72] shrink-0" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              className="w-full bg-[#6E8B63] hover:brightness-105 text-white py-3 rounded-xl font-bold border-2 border-[#233046] shadow-[3px_3px_0px_0px_#233046] active:translate-y-0.5 transition-all cursor-pointer"
-            >
-              🔑 {language === "en" ? "Unlock Analytics Console" : "నివేదికల కన్సోల్ అన్‌లాక్ చేయండి"}
-            </button>
-          </form>
-
-          <div className="mt-6 text-center">
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-              Maara Studios Enterprise Dashboard
-            </span>
-          </div>
-        </motion.div>
-      </div>
-    );
-  }
+  if (!isUnlocked) return <div className="fixed inset-0 z-50 bg-[#FAF6EE] p-8"><p role="status">{language==="en"?"Teacher authorization required.":"ఉపాధ్యాయ అనుమతి అవసరం."}</p><button onClick={onClose}>Close / మూసివేయండి</button></div>;
 
   return (
     <div className="fixed inset-0 z-50 bg-[#233046]/40 backdrop-blur-sm flex items-center justify-center p-4">
@@ -181,7 +92,7 @@ export const AdminAnalyticsPanel: React.FC<Props> = ({ onClose, language }) => {
                 {language === "en" ? "Maara Spoken English Analytics" : "మార గ్రామీణ ఇంగ్లీష్ విశ్లేషణలు"}
               </h2>
               <p className="text-[10px] font-mono font-semibold tracking-wider text-[#FAF6EE]/70">
-                ADMIN ACCESS SECURED (PASSCODE: Maara@321)
+                AUTHORIZED TEACHER ACCESS
               </p>
             </div>
           </div>
@@ -426,7 +337,7 @@ export const AdminAnalyticsPanel: React.FC<Props> = ({ onClose, language }) => {
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between gap-1">
                               <span className="font-black text-sm font-mono text-[#233046] truncate">
-                                Code: {student.code}
+                                Learner: {student.name || "Learner"}
                               </span>
                             </div>
                             <p className="text-[10px] text-[#C97B72] font-bold mt-0.5">

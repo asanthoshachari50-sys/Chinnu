@@ -1,8 +1,9 @@
+import { auth } from "./firebase";
 // Offline Cache Engine for Rural Students without stable internet connection
 import { CachedLessonPack } from "../types";
 
 const OFFLINE_PACK_KEY_PREFIX = "chinnu_offline_pack_v2_";
-const OFFLINE_QUIZZES_KEY = "chinnu_offline_quizzes_v2";
+const quizKey = () => "chinnu_offline_quizzes_v3_" + (auth.currentUser?.uid || "guest");
 
 export interface OfflineStatus {
   isOnline: boolean;
@@ -82,10 +83,10 @@ export function checkNetworkConnectivity(): boolean {
  */
 export function cacheQuizzesOffline(audience: string, questions: any[]): void {
   try {
-    const existingRaw = localStorage.getItem(OFFLINE_QUIZZES_KEY);
+    const existingRaw = localStorage.getItem(quizKey());
     const map = existingRaw ? JSON.parse(existingRaw) : {};
     map[audience] = questions;
-    localStorage.setItem(OFFLINE_QUIZZES_KEY, JSON.stringify(map));
+    localStorage.setItem(quizKey(), JSON.stringify(map));
   } catch (e) {
     console.warn("Could not cache quizzes offline:", e);
   }
@@ -96,7 +97,7 @@ export function cacheQuizzesOffline(audience: string, questions: any[]): void {
  */
 export function getOfflineQuizzes(audience: string): any[] | null {
   try {
-    const existingRaw = localStorage.getItem(OFFLINE_QUIZZES_KEY);
+    const existingRaw = localStorage.getItem(quizKey());
     if (!existingRaw) return null;
     const map = JSON.parse(existingRaw);
     return map[audience] || null;
