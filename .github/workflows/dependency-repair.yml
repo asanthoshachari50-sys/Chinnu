@@ -1,0 +1,34 @@
+name: Generate dependency patch
+on:
+  push:
+    branches: ['security/learner-isolation']
+permissions:
+  contents: read
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve audited packages
+        run: |
+          cp package-lock.json /tmp/old-lock.json
+          npm install firebase@13.5.1 --package-lock-only --ignore-scripts
+          npm audit fix --package-lock-only --ignore-scripts || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const old=JSON.parse(fs.readFileSync('/tmp/old-lock.json'));
+          const next=JSON.parse(fs.readFileSync('package-lock.json'));
+          for(const k of new Set([...Object.keys(old.packages),...Object.keys(next.packages)])){
+            if(JSON.stringify(old.packages[k])!==JSON.stringify(next.packages[k]))console.log('CHINNU_LOCK_PATCH '+JSON.stringify([k,next.packages[k]??null]));
+          }
+          console.log('CHINNU_PACKAGE '+JSON.stringify(JSON.parse(fs.readFileSync('package.json'))));
+          console.log('CHINNU_PATCH_DONE');
+          NODE
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
