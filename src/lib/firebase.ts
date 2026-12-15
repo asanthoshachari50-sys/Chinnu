@@ -34,7 +34,8 @@ function requireOwner(key: string) {
 // Helper: Format date YYYY-MM-DD
 export function getTodayDateStr(): string {
   const now = new Date();
-  return new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);
+  return ["year","month","day"].map(k=>parts.find(p=>p.type===k)?.value).join("-");
 }
 
 // Utility: Clear all local user details, histories, and session caches for a fresh launch
@@ -130,7 +131,7 @@ export async function incrementSpeakingAttempt(identity: LearnerIdentity): Promi
   try {
     await setDoc(doc(db, "learner_profiles_v2", identity.key), updated, { merge: true });
   } catch (err) {
-    console.error("Error incrementing attempts:", err);
+    throw new Error("Unable to save practice attempt");
   }
 
   return { updated, allowed: true };
@@ -173,7 +174,7 @@ export async function recordLearnedSentence(
   try {
     await setDoc(doc(db, "learner_profiles_v2", identity.key), updated, { merge: true });
   } catch (err) {
-    console.error("Error updating learned count:", err);
+    throw new Error("Unable to save learning progress");
   }
 
   return updated;

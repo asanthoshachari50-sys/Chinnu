@@ -17,6 +17,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>("missions");
   const [waitingCount] = useState<number>(0);
   const [admin, setAdmin] = useState(false);
+  const [voiceError,setVoiceError]=useState(false);
+  useEffect(()=>{const handler=()=>setVoiceError(true);window.addEventListener("chinnu-voice-error",handler);return ()=>window.removeEventListener("chinnu-voice-error",handler);},[]);
   const [showAdmin, setShowAdmin] = useState<boolean>(false);
 
   useEffect(() => {
@@ -75,7 +77,7 @@ export default function App() {
   },[identity?.key]);
   const handleLogin = async (id: LearnerIdentity) => {
     resetIdleTimer();
-    setLanguage("en"); setActiveTab("missions"); setIdentity(id);
+    setVoiceError(false); setActiveTab("missions"); setIdentity(id);
     try { const updated=await updateLearnerActivity(id); if (auth.currentUser?.uid===id.key) setIdentity(updated); } catch {}
   };
   const handleLogout = () => {
@@ -115,6 +117,7 @@ export default function App() {
       />
 
       <main className="pt-6">
+        {voiceError&&<div role="alert" className="mx-4 p-3 border rounded-xl bg-white text-sm">{language==="en"?"Audio is unavailable. Check your sound, internet or installed language voice.":"ఆడియో అందుబాటులో లేదు. శబ్దం, ఇంటర్నెట్ లేదా భాష వాయిస్‌ను తనిఖీ చేయండి."} <button onClick={()=>setVoiceError(false)} className="underline">OK</button></div>}
         {activeTab === "missions" && (
           <MissionPractice
             identity={identity}

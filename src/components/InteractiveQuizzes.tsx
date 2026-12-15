@@ -189,7 +189,7 @@ export const InteractiveQuizzes: React.FC<Props> = ({ identity, language, onUser
         missionTitleTe: currentQ.questionTe,
         feedback: isCorrect ? "Correct! Well done." : `Correct answer: ${currentQ.correctAnswer}`,
         spokenWords: selectedOpt
-      });
+      }).catch(()=>setIsOffline(!navigator.onLine));
     }
   };
 

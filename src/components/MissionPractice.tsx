@@ -193,6 +193,8 @@ export const MissionPractice: React.FC<Props> = ({
   };
 
   // Recording & Evaluation State
+  const [recordingUrl,setRecordingUrl]=useState<string|null>(null);
+  useEffect(()=>()=>{if(recordingUrl)URL.revokeObjectURL(recordingUrl);},[recordingUrl]);
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [recordingSeconds, setRecordingSeconds] = useState<number>(0);
   const [evaluating, setEvaluating] = useState<boolean>(false);
@@ -394,7 +396,7 @@ export const MissionPractice: React.FC<Props> = ({
         stream.getTracks().forEach(track => track.stop());
         const recordedMimeType = mediaRecorder.mimeType || "audio/webm";
         const audioBlob = new Blob(audioChunksRef.current, { type: recordedMimeType });
-        if(mountedRef.current) await evaluateAudioBlob(audioBlob);
+        if(mountedRef.current){setRecordingUrl(URL.createObjectURL(audioBlob));await evaluateAudioBlob(audioBlob);}
       };
 
       mediaRecorder.start();
