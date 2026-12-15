@@ -1,0 +1,68 @@
+{
+  "entities": {
+    "Identity": {
+      "title": "Learner Identity",
+      "description": "Represents a learner identified by icon and 3-digit PIN code",
+      "properties": {
+        "iconId": { "type": "string" },
+        "code": { "type": "string" },
+        "daysPracticedThisWeek": { "type": "integer" },
+        "sentencesLearnedCount": { "type": "integer" },
+        "lastPracticeDate": { "type": "string" },
+        "dailySpeakingAttemptsDate": { "type": "string" },
+        "dailySpeakingAttemptsCount": { "type": "integer" },
+        "dailyPostcardsSentDate": { "type": "string" },
+        "dailyPostcardsSentCount": { "type": "integer" },
+        "createdAt": { "type": "string" },
+        "lastActiveAt": { "type": "string" }
+      }
+    },
+    "PracticeLog": {
+      "title": "Practice Log",
+      "description": "Records completed mission sentences or quizzes for a learner",
+      "properties": {
+        "id": { "type": "string" },
+        "identityKey": { "type": "string" },
+        "missionId": { "type": "string" },
+        "sentence": { "type": "string" },
+        "completedAt": { "type": "string" },
+        "score": { "type": "integer" },
+        "accuracyPercentage": { "type": "integer" },
+        "practiceType": { "type": "string" },
+        "missionTitleEn": { "type": "string" },
+        "missionTitleTe": { "type": "string" },
+        "feedback": { "type": "string" },
+        "spokenWords": { "type": "string" }
+      }
+    },
+    "Postcard": {
+      "title": "Voice Postcard",
+      "description": "Voice audio messages sent between learners in the village group",
+      "properties": {
+        "id": { "type": "string" },
+        "senderKey": { "type": "string" },
+        "senderIconId": { "type": "string" },
+        "recipientKey": { "type": "string" },
+        "promptTopicEn": { "type": "string" },
+        "promptTopicTe": { "type": "string" },
+        "audioDataUrl": { "type": "string" },
+        "replyAudioDataUrl": { "type": "string" },
+        "replySenderIconId": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/identities/{identityKey}": {
+      "entity": "Identity"
+    },
+    "/practice_logs/{logId}": {
+      "entity": "PracticeLog"
+    },
+    "/postcards/{postcardId}": {
+      "entity": "Postcard"
+    }
+  }
+}

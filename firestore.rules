@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper function: validate basic string/int payload bounds to protect database against abuse
+    function isValidIdentity(data) {
+      return data.size() <= 20
+          && data.iconId is string
+          && data.code is string;
+    }
+
+    function isValidLog(data) {
+      return data.size() <= 20
+          && data.identityKey is string
+          && data.sentence is string;
+    }
+
+    function isValidPostcard(data) {
+      return data.size() <= 20
+          && data.senderKey is string
+          && data.audioDataUrl is string;
+    }
+
+    // Identities collection for student PIN login
+    match /identities/{identityKey} {
+      allow read: if true;
+      allow create, update: if request.resource.data != null && isValidIdentity(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Practice logs collection for student speaking and quiz history
+    match /practice_logs/{logId} {
+      allow read: if true;
+      allow create, update: if request.resource.data != null && isValidLog(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Voice postcards collection for student village interactions
+    match /postcards/{postcardId} {
+      allow read: if true;
+      allow create, update: if request.resource.data != null;
+      allow delete: if false;
+    }
+  }
+}

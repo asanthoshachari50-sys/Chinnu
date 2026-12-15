@@ -1,0 +1,6 @@
+{
+  "name": "Chinnu",
+  "description": "Basic Spoken English Practice Tool for Rural Students",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

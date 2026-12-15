@@ -1,0 +1,61 @@
+@import url('https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Tillana:wght@400;600;700&family=Work+Sans:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-kalam: "Kalam", cursive, sans-serif;
+  --font-tillana: "Tillana", cursive, serif;
+  --font-worksans: "Work Sans", sans-serif;
+  --color-ink: #233046;
+  --color-terracotta: #C97B72;
+  --color-sage: #6E8B63;
+  --color-cream: #FAF6EE;
+}
+
+body {
+  font-family: "Work Sans", sans-serif;
+  background-color: #FAF6EE;
+  color: #233046;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+/* Notebook ruled paper aesthetic */
+.notebook-page {
+  background-color: #FAF6EE;
+  background-image: linear-gradient(#e5dec9 1px, transparent 1px);
+  background-size: 100% 32px;
+  position: relative;
+}
+
+/* Red vertical margin line on left */
+.notebook-margin::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 44px;
+  width: 2px;
+  background-color: #e28173;
+  opacity: 0.6;
+  z-index: 10;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .notebook-margin::before {
+    left: 28px;
+  }
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #FAF6EE;
+}
+::-webkit-scrollbar-thumb {
+  background: #d4cbb3;
+  border-radius: 3px;
+}
