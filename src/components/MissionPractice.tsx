@@ -1,4 +1,4 @@
-import { authFetch } from "../lib/firebase";
+import { auth, authFetch } from "../lib/firebase";
 import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { SpeakingMission, LearnerIdentity } from "../types";
@@ -289,7 +289,8 @@ export const MissionPractice: React.FC<Props> = ({
       }
       if(!mountedRef.current){stream.getTracks().forEach(t=>t.stop());return;}
       audioChunksRef.current = [];
-      const mediaRecorder = new MediaRecorder(stream);
+      let mediaRecorder: MediaRecorder;
+      try { mediaRecorder = new MediaRecorder(stream); } catch(e) { stream.getTracks().forEach(t=>t.stop()); throw e; }
       mediaRecorderRef.current = mediaRecorder;
 
       // Audio Analyzer for kid-friendly live sound visualizer
@@ -458,6 +459,7 @@ export const MissionPractice: React.FC<Props> = ({
   };
 
   const evaluateAudioBlob = async (audioBlob: Blob) => {
+    if (!mountedRef.current || auth.currentUser?.uid !== identity.key) return;
     setEvaluating(true);
     try {
       // Increment attempt counter in firestore
@@ -470,6 +472,7 @@ export const MissionPractice: React.FC<Props> = ({
       onUpdateIdentity(updated);
 
       const base64 = await blobToBase64(audioBlob);
+      if(!mountedRef.current || auth.currentUser?.uid!==identity.key)return;
       const res = await authFetch("/api/evaluate-speech", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -483,7 +486,7 @@ export const MissionPractice: React.FC<Props> = ({
       });
 
       const data = await res.json();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || auth.currentUser?.uid!==identity.key) return;
       if (data.success && Number.isInteger(data.pronunciationScore) && data.pronunciationScore>=1 && data.pronunciationScore<=5) {
         const scoreVal = data.pronunciationScore;
         setFeedbackData({
@@ -550,6 +553,8 @@ export const MissionPractice: React.FC<Props> = ({
   };
 
   const handleSelectMission = (mission: SpeakingMission) => {
+    if(isRecording||evaluating)return;
+    setRecordingUrl(null);
     onUserAction();
     setActiveMission(mission);
     setFeedbackData(null);
@@ -560,6 +565,8 @@ export const MissionPractice: React.FC<Props> = ({
 
   return (
     <div className="max-w-3xl mx-auto p-4 sm:p-6 pb-20">
+      <p className="text-xs bg-white rounded-lg border p-3 mb-3">{language==="en"?"When you record for feedback, audio is sent to the AI evaluation service. Your last recording stays in this session for playback and is cleared when you leave.":"మీ ఉచ్చారణ సూచనల కోసం రికార్డింగ్ AI సేవకు పంపబడుతుంది. చివరి రికార్డింగ్ ఈ సెషన్‌లో మాత్రమే వినవచ్చు."}</p>
+      {recordingUrl&&<div className="rounded-xl border bg-white p-3 mb-4"><p className="font-bold text-sm">{language==="en"?"Listen to your recording":"మీ రికార్డింగ్ వినండి"}</p><audio controls src={recordingUrl} className="w-full mt-2"/><button type="button" onClick={()=>setRecordingUrl(null)} className="underline text-xs mt-2">{language==="en"?"Clear recording":"రికార్డింగ్ తొలగించండి"}</button></div>}
       {/* 24-Hour Daily Cycle & Lesson Rotation Banner */}
       <DailySessionBanner language={language} onSessionChange={handleSessionRotate} />
 

@@ -32,11 +32,12 @@ export default function App() {
   }, []);
 
   // 3-minute idle auto-return timer (180 seconds)
+  const lastActivity=useRef(Date.now());
   const [idleSeconds, setIdleSeconds] = useState<number>(0);
   const idleTimerRef = useRef<any>(null);
 
   const resetIdleTimer = useCallback(() => {
-    setIdleSeconds(0);
+    lastActivity.current=Date.now();setIdleSeconds(0);
   }, []);
 
   // Set up event listeners for any activity
@@ -45,18 +46,12 @@ export default function App() {
     const handler = () => resetIdleTimer();
     events.forEach(event => window.addEventListener(event, handler));
 
-    idleTimerRef.current = setInterval(() => {
-      setIdleSeconds(prev => {
-        const next = prev + 1;
-        if (next >= 180 && identity) {
-          // Auto logout after 3 minutes of inactivity on shared device
-          void logoutLearner().catch(()=>{});
-          setIdentity(null);
-          return 0;
-        }
-        return next;
-      });
-    }, 1000);
+    idleTimerRef.current = setInterval(()=>{
+      if(!identity)return;
+      const next=Math.floor((Date.now()-lastActivity.current)/1000);
+      if(next>=180){stopAllSpeech();void logoutLearner().catch(()=>{});setIdentity(null);setIdleSeconds(0);}
+      else setIdleSeconds(next);
+    },1000);
 
     return () => {
       events.forEach(event => window.removeEventListener(event, handler));

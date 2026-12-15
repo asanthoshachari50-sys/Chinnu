@@ -20,14 +20,13 @@ export const MyHistory: React.FC<Props> = ({
 }) => {
   const [logs, setLogs] = useState<PracticeLog[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError,setLoadError]=useState(false);
   const [filter, setFilter] = useState<"all" | "speaking" | "quiz">("all");
 
   useEffect(() => {
-    setLoading(true);
-    getPracticeLogsForUser(identity.key).then((fetched) => {
-      setLogs(fetched);
-      setLoading(false);
-    });
+    let live=true;setLogs([]);setLoading(true);setLoadError(false);
+    getPracticeLogsForUser(identity.key).then(fetched=>{if(live)setLogs(fetched);}).catch(()=>{if(live)setLoadError(true);}).finally(()=>{if(live)setLoading(false);});
+    return ()=>{live=false;};
   }, [identity.key]);
 
   const speakEnglish = (text: string) => {
@@ -46,17 +45,18 @@ export const MyHistory: React.FC<Props> = ({
   const quizCount = logs.filter((l) => l.practiceType === "quiz").length;
   
   const avgScore = totalAttempts > 0
-    ? (logs.reduce((acc, l) => acc + (l.score || 4), 0) / totalAttempts).toFixed(1)
+    ? (logs.reduce((acc, l) => acc + (l.score ?? 0), 0) / totalAttempts).toFixed(1)
     : "0.0";
   
   const avgAccuracy = totalAttempts > 0
-    ? Math.round(logs.reduce((acc, l) => acc + (l.accuracyPercentage || ((l.score || 4) * 20)), 0) / totalAttempts)
+    ? Math.round(logs.reduce((acc, l) => acc + (l.accuracyPercentage || ((l.score ?? 0) * 20)), 0) / totalAttempts)
     : 0;
 
-  const masteredCount = logs.filter((l) => (l.score || 4) >= 3).length;
+  const masteredCount = logs.filter((l) => (l.score ?? 0) >= 3).length;
 
   return (
     <div className="max-w-4xl mx-auto px-4 pb-20">
+      {loadError&&<p role="alert" className="p-4 bg-white border rounded-xl">{language==="en"?"Could not load private history. Check your connection and reopen this tab.":"మీ చరిత్రను తెరవలేకపోయాము. ఇంటర్నెట్ తనిఖీ చేసి ఈ ట్యాబ్ మళ్ళీ తెరవండి."}</p>}
       {/* Header Banner */}
       <div className="bg-gradient-to-r from-[#FAF6EE] via-[#FFF3D6] to-[#FAF6EE] border-3 border-[#233046] shadow-[6px_6px_0px_0px_#233046] rounded-2xl p-6 mb-8 text-center relative overflow-hidden">
         <div className="inline-flex items-center gap-2 bg-white px-3.5 py-1 rounded-full border border-[#233046]/20 mb-3 text-xs font-bold text-[#6E8B63]">
@@ -133,7 +133,7 @@ export const MyHistory: React.FC<Props> = ({
 
           <div className="h-36 flex items-end justify-between gap-2 pt-4 pb-2 px-2 border-b border-[#233046]/20">
             {logs.slice(0, 10).reverse().map((log, idx) => {
-              const score = log.score || 4;
+              const score = log.score ?? 0;
               const pct = log.accuracyPercentage || score * 20;
               const barColor = pct >= 80 ? "bg-[#6E8B63]" : pct >= 60 ? "bg-[#EBA834]" : "bg-[#C97B72]";
               return (
@@ -227,7 +227,7 @@ export const MyHistory: React.FC<Props> = ({
         <div className="space-y-3">
           <AnimatePresence>
             {filteredLogs.map((log) => {
-              const score = log.score || 4;
+              const score = log.score ?? 0;
               const pct = log.accuracyPercentage || score * 20;
               const isSpeaking = log.practiceType === "speaking" || !log.practiceType;
               const dateFormatted = new Date(log.completedAt).toLocaleDateString(

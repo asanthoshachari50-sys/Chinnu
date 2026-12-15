@@ -125,6 +125,7 @@ export const InteractiveQuizzes: React.FC<Props> = ({ identity, language, onUser
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
   const [scoreCount, setScoreCount] = useState<number>(0);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [saveError,setSaveError]=useState(false);
   const [isOffline, setIsOffline] = useState<boolean>(!checkNetworkConnectivity());
   const [sessionIdx, setSessionIdx] = useState<number>(getSessionDayIndex());
 
@@ -189,7 +190,7 @@ export const InteractiveQuizzes: React.FC<Props> = ({ identity, language, onUser
         missionTitleTe: currentQ.questionTe,
         feedback: isCorrect ? "Correct! Well done." : `Correct answer: ${currentQ.correctAnswer}`,
         spokenWords: selectedOpt
-      }).catch(()=>setIsOffline(!navigator.onLine));
+      }).catch(()=>setSaveError(true));
     }
   };
 
@@ -261,6 +262,7 @@ export const InteractiveQuizzes: React.FC<Props> = ({ identity, language, onUser
 
   return (
     <div className="max-w-3xl mx-auto px-4 pb-16">
+      {saveError&&<p role="alert" className="p-3 bg-white border rounded-lg">{language==="en"?"Quiz progress was not saved. Check your connection.":"క్విజ్ పురోగతి సేవ్ కాలేదు. ఇంటర్నెట్ తనిఖీ చేయండి."}</p>}
       {/* 24-Hour Daily Cycle & Lesson Rotation Banner */}
       <DailySessionBanner language={language} onSessionChange={() => setSessionIdx(getSessionDayIndex())} />
 

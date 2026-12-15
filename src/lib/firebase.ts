@@ -1,6 +1,6 @@
 import { getAuth, inMemoryPersistence, setPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, updateProfile } from "firebase/auth";
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getFirestore, initializeFirestore, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, orderBy, limit } from "firebase/firestore";
+import { getFirestore, initializeFirestore, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, orderBy, limit, runTransaction } from "firebase/firestore";
 import { LearnerIdentity, PracticeLog, VoicePostcard } from "../types";
 
 const firebaseConfig = {
@@ -111,32 +111,19 @@ export async function updateLearnerActivity(identity: LearnerIdentity): Promise<
   return updated;
 }
 
-export async function incrementSpeakingAttempt(identity: LearnerIdentity): Promise<{ updated: LearnerIdentity; allowed: boolean }> {
-  requireOwner(identity.key);
-  const today = getTodayDateStr();
-  let count = identity.dailySpeakingAttemptsDate === today ? (identity.dailySpeakingAttemptsCount || 0) : 0;
-
-  if (count >= 10) {
-    return { updated: identity, allowed: false };
-  }
-
-  count += 1;
-  const updated: LearnerIdentity = {
-    ...identity,
-    dailySpeakingAttemptsDate: today,
-    dailySpeakingAttemptsCount: count,
-    lastActiveAt: new Date().toISOString()
-  };
-
-  try {
-    await setDoc(doc(db, "learner_profiles_v2", identity.key), updated, { merge: true });
-  } catch (err) {
-    throw new Error("Unable to save practice attempt");
-  }
-
-  return { updated, allowed: true };
+export async function incrementSpeakingAttempt(identity: LearnerIdentity): Promise<{updated:LearnerIdentity;allowed:boolean}> {
+ requireOwner(identity.key);
+ const ref=doc(db,"learner_profiles_v2",identity.key),today=getTodayDateStr();
+ return runTransaction(db,async tx=>{
+   const snap=await tx.get(ref);if(!snap.exists())throw new Error("Account unavailable");
+   const current=snap.data() as LearnerIdentity;
+   const count=current.dailySpeakingAttemptsDate===today?current.dailySpeakingAttemptsCount:0;
+   if(count>=10)return {updated:current,allowed:false};
+   const updated={...current,dailySpeakingAttemptsDate:today,dailySpeakingAttemptsCount:count+1,lastActiveAt:new Date().toISOString()};
+   tx.update(ref,{dailySpeakingAttemptsDate:updated.dailySpeakingAttemptsDate,dailySpeakingAttemptsCount:updated.dailySpeakingAttemptsCount,lastActiveAt:updated.lastActiveAt});
+   return {updated,allowed:true};
+ });
 }
-
 export async function recordLearnedSentence(
   identity: LearnerIdentity,
   missionId: string,
@@ -186,7 +173,7 @@ export async function recordPracticeAttempt(log: PracticeLog): Promise<void> {
 }
 export async function getPracticeLogsForUser(identityKey: string): Promise<PracticeLog[]> {
   requireOwner(identityKey);
-  const snaps = await getDocs(query(collection(db,"learner_logs_v2"),where("identityKey","==",identityKey),limit(300)));
+  const snaps = await getDocs(query(collection(db,"learner_logs_v2"),where("identityKey","==",identityKey),orderBy("completedAt","desc"),limit(300)));
   return snaps.docs.map(d=>d.data() as PracticeLog).sort((a,b)=>b.completedAt.localeCompare(a.completedAt));
 }
 // Unmoderated exchange between unknown learners is intentionally disabled.
