@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { LearnerIdentity } from "./types";
-import { updateLearnerActivity, getWaitingPostcardsForUser, clearAllLocalUserData } from "./lib/firebase";
+import { auth, updateLearnerActivity, logoutLearner, isAdmin, clearAllLocalUserData } from "./lib/firebase";
 import { IconCodePicker } from "./components/IconCodePicker";
 import { NotebookHeader, TabType } from "./components/NotebookHeader";
 import { MissionPractice } from "./components/MissionPractice";
@@ -8,14 +8,17 @@ import { VoicePostcardSection } from "./components/VoicePostcardSection";
 import { EnglishBasics } from "./components/EnglishBasics";
 import { InteractiveQuizzes } from "./components/InteractiveQuizzes";
 import { MyHistory } from "./components/MyHistory";
-import { preloadVoices } from "./lib/speech";
+import { preloadVoices, stopAllSpeech } from "./lib/speech";
 import { AdminAnalyticsPanel } from "./components/AdminAnalyticsPanel";
 
 export default function App() {
   const [identity, setIdentity] = useState<LearnerIdentity | null>(null);
   const [language, setLanguage] = useState<"en" | "te">("en");
   const [activeTab, setActiveTab] = useState<TabType>("missions");
-  const [waitingCount, setWaitingCount] = useState<number>(0);
+  const [waitingCount] = useState<number>(0);
+  const [admin, setAdmin] = useState(false);
+  const [voiceError,setVoiceError]=useState(false);
+  useEffect(()=>{const handler=()=>setVoiceError(true);window.addEventListener("chinnu-voice-error",handler);return ()=>window.removeEventListener("chinnu-voice-error",handler);},[]);
   const [showAdmin, setShowAdmin] = useState<boolean>(false);
 
   useEffect(() => {
@@ -29,11 +32,12 @@ export default function App() {
   }, []);
 
   // 3-minute idle auto-return timer (180 seconds)
+  const lastActivity=useRef(Date.now());
   const [idleSeconds, setIdleSeconds] = useState<number>(0);
   const idleTimerRef = useRef<any>(null);
 
   const resetIdleTimer = useCallback(() => {
-    setIdleSeconds(0);
+    lastActivity.current=Date.now();setIdleSeconds(0);
   }, []);
 
   // Set up event listeners for any activity
@@ -42,17 +46,12 @@ export default function App() {
     const handler = () => resetIdleTimer();
     events.forEach(event => window.addEventListener(event, handler));
 
-    idleTimerRef.current = setInterval(() => {
-      setIdleSeconds(prev => {
-        const next = prev + 1;
-        if (next >= 180 && identity) {
-          // Auto logout after 3 minutes of inactivity on shared device
-          setIdentity(null);
-          return 0;
-        }
-        return next;
-      });
-    }, 1000);
+    idleTimerRef.current = setInterval(()=>{
+      if(!identity)return;
+      const next=Math.floor((Date.now()-lastActivity.current)/1000);
+      if(next>=180){stopAllSpeech();void logoutLearner().catch(()=>{});setIdentity(null);setIdleSeconds(0);}
+      else setIdleSeconds(next);
+    },1000);
 
     return () => {
       events.forEach(event => window.removeEventListener(event, handler));
@@ -60,24 +59,25 @@ export default function App() {
     };
   }, [identity, resetIdleTimer]);
 
-  // Load waiting postcards count when identity loads
   useEffect(() => {
-    if (identity) {
-      getWaitingPostcardsForUser(identity).then(list => {
-        setWaitingCount(list.length);
-      });
+    if (!identity) {
+      stopAllSpeech();
+      setAdmin(false); setShowAdmin(false); setActiveTab("missions");
+      // Sign-out happens in explicit or idle logout handler.
+      return;
     }
-  }, [identity]);
-
+    let cancelled=false;
+    isAdmin().then(v=>{if(!cancelled)setAdmin(v);}).catch(()=>{});
+    return ()=>{cancelled=true;};
+  },[identity?.key]);
   const handleLogin = async (id: LearnerIdentity) => {
     resetIdleTimer();
-    const updated = await updateLearnerActivity(id);
-    setIdentity(updated);
+    setVoiceError(false); setActiveTab("missions"); setIdentity(id);
+    try { const updated=await updateLearnerActivity(id); if (auth.currentUser?.uid===id.key) setIdentity(updated); } catch {}
   };
-
   const handleLogout = () => {
-    setIdentity(null);
-    setIdleSeconds(0);
+    stopAllSpeech(); setIdentity(null); setAdmin(false); setShowAdmin(false); setIdleSeconds(0);
+    void logoutLearner().catch(()=>{});
   };
 
   const toggleLanguage = () => {
@@ -112,10 +112,11 @@ export default function App() {
       />
 
       <main className="pt-6">
+        {voiceError&&<div role="alert" className="mx-4 p-3 border rounded-xl bg-white text-sm">{language==="en"?"Audio is unavailable. Check your sound, internet or installed language voice.":"ఆడియో అందుబాటులో లేదు. శబ్దం, ఇంటర్నెట్ లేదా భాష వాయిస్‌ను తనిఖీ చేయండి."} <button onClick={()=>setVoiceError(false)} className="underline">OK</button></div>}
         {activeTab === "missions" && (
           <MissionPractice
             identity={identity}
-            onUpdateIdentity={(id) => setIdentity(id)}
+            onUpdateIdentity={(id) => { if(auth.currentUser?.uid===id.key) setIdentity(id); }}
             language={language}
             onUserAction={resetIdleTimer}
           />
@@ -136,7 +137,7 @@ export default function App() {
         {activeTab === "postcards" && (
           <VoicePostcardSection
             identity={identity}
-            onUpdateIdentity={(id) => setIdentity(id)}
+            onUpdateIdentity={(id) => { if(auth.currentUser?.uid===id.key) setIdentity(id); }}
             language={language}
             onUserAction={resetIdleTimer}
           />
@@ -155,14 +156,14 @@ export default function App() {
       <footer className="py-8 text-center text-xs font-mono font-semibold text-[#233046]/70 border-t border-dashed border-[#233046]/10 mt-12 bg-[#FAF6EE]/90">
         Chinnu • Village Spoken English Practice Notebook • Powered by{" "}
         <button 
-          onClick={() => setShowAdmin(true)} 
+          onClick={() => { if(admin) setShowAdmin(true); }} 
           className="font-black text-[#C97B72] hover:underline cursor-pointer focus:outline-none"
         >
           MAARA STUDIOS
         </button>
       </footer>
 
-      {showAdmin && (
+      {admin && showAdmin && (
         <AdminAnalyticsPanel 
           onClose={() => setShowAdmin(false)} 
           language={language} 

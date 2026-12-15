@@ -1,3 +1,4 @@
+import { auth, authFetch } from "../lib/firebase";
 import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { SpeakingMission, LearnerIdentity } from "../types";
@@ -158,17 +159,17 @@ export const MissionPractice: React.FC<Props> = ({
 
   // Kid-Friendly Mode and custom speed state variables
   const [kidsMode, setKidsMode] = useState<boolean>(() => {
-    return localStorage.getItem("chinnu_kids_mode_active") === "true";
+    return localStorage.getItem(`chinnu_kids_mode_active_${identity.key}`) === "true";
   });
   const [speechSpeed, setSpeechSpeed] = useState<"normal" | "slow">(() => {
-    return (localStorage.getItem("chinnu_speech_speed") as "normal" | "slow") || "normal";
+    return (localStorage.getItem(`chinnu_speech_speed_${identity.key}`) as "normal" | "slow") || "normal";
   });
 
   const toggleKidsMode = () => {
     onUserAction();
     const val = !kidsMode;
     setKidsMode(val);
-    localStorage.setItem("chinnu_kids_mode_active", String(val));
+    localStorage.setItem(`chinnu_kids_mode_active_${identity.key}`, String(val));
     if (val) {
       speakText(
         language === "en"
@@ -183,7 +184,7 @@ export const MissionPractice: React.FC<Props> = ({
     onUserAction();
     const val = speechSpeed === "normal" ? "slow" : "normal";
     setSpeechSpeed(val);
-    localStorage.setItem("chinnu_speech_speed", val);
+    localStorage.setItem(`chinnu_speech_speed_${identity.key}`, val);
   };
 
   const handleSessionRotate = () => {
@@ -192,6 +193,8 @@ export const MissionPractice: React.FC<Props> = ({
   };
 
   // Recording & Evaluation State
+  const [recordingUrl,setRecordingUrl]=useState<string|null>(null);
+  useEffect(()=>()=>{if(recordingUrl)URL.revokeObjectURL(recordingUrl);},[recordingUrl]);
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [recordingSeconds, setRecordingSeconds] = useState<number>(0);
   const [evaluating, setEvaluating] = useState<boolean>(false);
@@ -211,6 +214,7 @@ export const MissionPractice: React.FC<Props> = ({
   const [matchedWords, setMatchedWords] = useState<Set<string>>(new Set());
   const [micVolume, setMicVolume] = useState<number>(0);
 
+  const mountedRef = useRef(true);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const timerIntervalRef = useRef<any>(null);
@@ -227,7 +231,11 @@ export const MissionPractice: React.FC<Props> = ({
 
   // Cleanup on unmount or mission change
   useEffect(() => {
+    mountedRef.current=true;
     return () => {
+      mountedRef.current=false;
+      const rec=mediaRecorderRef.current;
+      if(rec){rec.onstop=null; if(rec.state!=="inactive")rec.stop();rec.stream.getTracks().forEach(t=>t.stop());}
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       if (audioContextRef.current && audioContextRef.current.state !== "closed") {
@@ -279,8 +287,10 @@ export const MissionPractice: React.FC<Props> = ({
         console.warn("Advanced mic options failed, trying fallback standard audio stream:", micErr);
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       }
+      if(!mountedRef.current){stream.getTracks().forEach(t=>t.stop());return;}
       audioChunksRef.current = [];
-      const mediaRecorder = new MediaRecorder(stream);
+      let mediaRecorder: MediaRecorder;
+      try { mediaRecorder = new MediaRecorder(stream); } catch(e) { stream.getTracks().forEach(t=>t.stop()); throw e; }
       mediaRecorderRef.current = mediaRecorder;
 
       // Audio Analyzer for kid-friendly live sound visualizer
@@ -387,7 +397,7 @@ export const MissionPractice: React.FC<Props> = ({
         stream.getTracks().forEach(track => track.stop());
         const recordedMimeType = mediaRecorder.mimeType || "audio/webm";
         const audioBlob = new Blob(audioChunksRef.current, { type: recordedMimeType });
-        await evaluateAudioBlob(audioBlob);
+        if(mountedRef.current){setRecordingUrl(URL.createObjectURL(audioBlob));await evaluateAudioBlob(audioBlob);}
       };
 
       mediaRecorder.start();
@@ -411,7 +421,7 @@ export const MissionPractice: React.FC<Props> = ({
           : "మీ మొబైల్‌లో మైక్రోఫోన్ అనుమతి లేదు. దయచేసి అనుమతివ్వండి లేదా క్రింద టైప్ చేసి సాధన చేయండి."
       );
       setShowManualInput(true);
-      setManualText(activeMission.sentenceEn);
+      setManualText("");
     }
   };
 
@@ -449,6 +459,7 @@ export const MissionPractice: React.FC<Props> = ({
   };
 
   const evaluateAudioBlob = async (audioBlob: Blob) => {
+    if (!mountedRef.current || auth.currentUser?.uid !== identity.key) return;
     setEvaluating(true);
     try {
       // Increment attempt counter in firestore
@@ -461,7 +472,8 @@ export const MissionPractice: React.FC<Props> = ({
       onUpdateIdentity(updated);
 
       const base64 = await blobToBase64(audioBlob);
-      const res = await fetch("/api/evaluate-speech", {
+      if(!mountedRef.current || auth.currentUser?.uid!==identity.key)return;
+      const res = await authFetch("/api/evaluate-speech", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -474,8 +486,9 @@ export const MissionPractice: React.FC<Props> = ({
       });
 
       const data = await res.json();
-      if (data.success) {
-        const scoreVal = data.pronunciationScore || 4;
+      if (!mountedRef.current || auth.currentUser?.uid!==identity.key) return;
+      if (data.success && Number.isInteger(data.pronunciationScore) && data.pronunciationScore>=1 && data.pronunciationScore<=5) {
+        const scoreVal = data.pronunciationScore;
         setFeedbackData({
           feedback: data.feedback,
           feedbackEnglish: data.feedbackEnglish,
@@ -499,7 +512,7 @@ export const MissionPractice: React.FC<Props> = ({
             activeMission.titleEn,
             activeMission.titleTe,
             data.feedbackEnglish || data.feedback,
-            data.detectedWords || liveTranscript || activeMission.sentenceEn
+            data.detectedWords || ""
           );
           onUpdateIdentity(idAfterLearn);
         } else {
@@ -519,7 +532,7 @@ export const MissionPractice: React.FC<Props> = ({
             missionTitleEn: activeMission.titleEn,
             missionTitleTe: activeMission.titleTe,
             feedback: data.feedbackEnglish || data.feedback,
-            spokenWords: data.detectedWords || liveTranscript || activeMission.sentenceEn
+            spokenWords: data.detectedWords || ""
           });
         }
       } else {
@@ -535,79 +548,13 @@ export const MissionPractice: React.FC<Props> = ({
 
   const handleManualSimulatedPractice = async () => {
     onUserAction();
-    if (!manualText.trim() || isLimitReached) return;
-    setEvaluating(true);
-    setErrorMessage(null);
-
-    try {
-      const { updated, allowed } = await incrementSpeakingAttempt(identity);
-      if (!allowed) {
-        setEvaluating(false);
-        return;
-      }
-      onUpdateIdentity(updated);
-
-      const res = await fetch("/api/evaluate-speech", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targetSentence: activeMission.sentenceEn,
-          transcriptFallback: manualText,
-          language
-        })
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        const scoreVal = data.pronunciationScore || 4;
-        setFeedbackData({
-          feedback: data.feedback,
-          feedbackEnglish: data.feedbackEnglish,
-          feedbackTelugu: data.feedbackTelugu,
-          score: scoreVal,
-          detectedWords: manualText
-        });
-        if (scoreVal >= 3) {
-          confetti({ particleCount: 40, spread: 50, origin: { y: 0.7 } });
-          const idAfterLearn = await recordLearnedSentence(
-            updated,
-            activeMission.id,
-            activeMission.sentenceEn,
-            scoreVal,
-            activeMission.titleEn,
-            activeMission.titleTe,
-            data.feedbackEnglish || data.feedback,
-            manualText || activeMission.sentenceEn
-          );
-          onUpdateIdentity(idAfterLearn);
-        } else {
-          // Automatically correct voice speech!
-          speakText(activeMission.sentenceEn, "en", speechSpeed === "slow" ? 0.6 : 0.85);
-
-          await recordPracticeAttempt({
-            id: `${updated.key}_${activeMission.id}_${Date.now()}`,
-            identityKey: updated.key,
-            missionId: activeMission.id,
-            sentence: activeMission.sentenceEn,
-            completedAt: new Date().toISOString(),
-            score: scoreVal,
-            accuracyPercentage: scoreVal * 20,
-            practiceType: "speaking",
-            missionTitleEn: activeMission.titleEn,
-            missionTitleTe: activeMission.titleTe,
-            feedback: data.feedbackEnglish || data.feedback,
-            spokenWords: manualText || activeMission.sentenceEn
-          });
-        }
-      }
-    } catch (err) {
-      console.error("Simulated evaluation error:", err);
-    } finally {
-      setEvaluating(false);
-    }
+    if(!manualText.trim())return;
+    setErrorMessage(language==="en"?"Typed practice is not a voice pronunciation score. Use the microphone to earn a score.":"టైప్ చేసిన సాధనకు ఉచ్చారణ స్కోరు లేదు. మైక్రోఫోన్ ఉపయోగించండి.");
   };
 
   const handleSelectMission = (mission: SpeakingMission) => {
+    if(isRecording||evaluating)return;
+    setRecordingUrl(null);
     onUserAction();
     setActiveMission(mission);
     setFeedbackData(null);
@@ -618,6 +565,8 @@ export const MissionPractice: React.FC<Props> = ({
 
   return (
     <div className="max-w-3xl mx-auto p-4 sm:p-6 pb-20">
+      <p className="text-xs bg-white rounded-lg border p-3 mb-3">{language==="en"?"When you record for feedback, audio is sent to the AI evaluation service. Your last recording stays in this session for playback and is cleared when you leave.":"మీ ఉచ్చారణ సూచనల కోసం రికార్డింగ్ AI సేవకు పంపబడుతుంది. చివరి రికార్డింగ్ ఈ సెషన్‌లో మాత్రమే వినవచ్చు."}</p>
+      {recordingUrl&&<div className="rounded-xl border bg-white p-3 mb-4"><p className="font-bold text-sm">{language==="en"?"Listen to your recording":"మీ రికార్డింగ్ వినండి"}</p><audio controls src={recordingUrl} className="w-full mt-2"/><button type="button" onClick={()=>setRecordingUrl(null)} className="underline text-xs mt-2">{language==="en"?"Clear recording":"రికార్డింగ్ తొలగించండి"}</button></div>}
       {/* 24-Hour Daily Cycle & Lesson Rotation Banner */}
       <DailySessionBanner language={language} onSessionChange={handleSessionRotate} />
 

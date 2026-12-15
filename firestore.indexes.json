@@ -1,0 +1,19 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "learner_logs_v2",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "identityKey",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "completedAt",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

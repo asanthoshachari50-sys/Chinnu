@@ -1,44 +1,42 @@
 rules_version = '2';
 service cloud.firestore {
-  match /databases/{database}/documents {
-    // Helper function: validate basic string/int payload bounds to protect database against abuse
-    function isValidIdentity(data) {
-      return data.size() <= 20
-          && data.iconId is string
-          && data.code is string;
-    }
-
-    function isValidLog(data) {
-      return data.size() <= 20
-          && data.identityKey is string
-          && data.sentence is string;
-    }
-
-    function isValidPostcard(data) {
-      return data.size() <= 20
-          && data.senderKey is string
-          && data.audioDataUrl is string;
-    }
-
-    // Identities collection for student PIN login
-    match /identities/{identityKey} {
-      allow read: if true;
-      allow create, update: if request.resource.data != null && isValidIdentity(request.resource.data);
-      allow delete: if false;
-    }
-
-    // Practice logs collection for student speaking and quiz history
-    match /practice_logs/{logId} {
-      allow read: if true;
-      allow create, update: if request.resource.data != null && isValidLog(request.resource.data);
-      allow delete: if false;
-    }
-
-    // Voice postcards collection for student village interactions
-    match /postcards/{postcardId} {
-      allow read: if true;
-      allow create, update: if request.resource.data != null;
-      allow delete: if false;
-    }
+ match /databases/{database}/documents {
+  function signedIn(){return request.auth != null;}
+  function admin(){return signedIn() && request.auth.token.admin == true;}
+  function owner(uid){return signedIn() && request.auth.uid == uid;}
+  function short(s,n){return s is string && s.size() <= n;}
+  function counter(n){return n is int && n >= 0 && n <= 1000000;}
+  function profile(d,uid){
+   return d.keys().hasOnly(['key','iconId','code','name','daysPracticedThisWeek','sentencesLearnedCount','lastPracticeDate','dailySpeakingAttemptsDate','dailySpeakingAttemptsCount','dailyPostcardsSentDate','dailyPostcardsSentCount','createdAt','lastActiveAt'])
+    && d.key == uid && d.code == '' && short(d.name,60) && short(d.iconId,40)
+    && counter(d.daysPracticedThisWeek) && counter(d.sentencesLearnedCount)
+    && counter(d.dailySpeakingAttemptsCount) && d.dailySpeakingAttemptsCount <= 10
+    && counter(d.dailyPostcardsSentCount) && short(d.lastPracticeDate,10)
+    && short(d.dailySpeakingAttemptsDate,10) && short(d.dailyPostcardsSentDate,10)
+    && short(d.createdAt,40) && short(d.lastActiveAt,40);
   }
+  function log(d,id){
+   return d.keys().hasOnly(['id','identityKey','missionId','sentence','completedAt','score','accuracyPercentage','practiceType','missionTitleEn','missionTitleTe','feedback','spokenWords'])
+    && d.id == id && owner(d.identityKey) && short(d.missionId,120) && short(d.sentence,1000)
+    && short(d.completedAt,40) && d.practiceType in ['speaking','quiz']
+    && d.score is int && d.score >= 1 && d.score <= 5
+    && d.accuracyPercentage is number && d.accuracyPercentage >= 0 && d.accuracyPercentage <= 100
+    && short(d.get('missionTitleEn',''),1000) && short(d.get('missionTitleTe',''),1000)
+    && short(d.get('feedback',''),2000) && short(d.get('spokenWords',''),1000);
+  }
+  match /learner_profiles_v2/{uid}{
+   allow get: if owner(uid) || admin();
+   allow list: if admin();
+   allow create: if owner(uid) && profile(request.resource.data,uid);
+   allow update: if owner(uid) && profile(request.resource.data,uid) && request.resource.data.createdAt == resource.data.createdAt;
+   allow delete: if false;
+  }
+  match /learner_logs_v2/{id}{
+   allow read: if admin() || owner(resource.data.identityKey);
+   allow create: if log(request.resource.data,id);
+   allow update, delete: if false;
+  }
+  // Legacy PIN records and unmoderated voice exchanges stay inaccessible.
+  match /{document=**}{allow read,write: if false;}
+ }
 }
